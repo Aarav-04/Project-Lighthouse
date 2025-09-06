@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Lighthouse - Engagement Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #ffffff;
+        }
+        html.dark body { background-color: #111827; }
+        .page { display: none; }
+        .page.active { display: block; }
+        .nav-link.active { background-color: #3b82f6; color: white; }
+        html:not(.dark) .nav-link.active {
+             color: white !important;
+        }
+        html:not(.dark) .nav-link.active svg {
+            color: white !important;
+        }
+        .modal-backdrop { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); z-index: 40; justify-content: center; align-items: center; }
+        .modal { transform: scale(0.95); opacity: 0; transition: transform 0.2s ease-out, opacity 0.2s ease-out; }
+        .modal-backdrop.flex { display: flex; }
+        .modal-backdrop.visible .modal { transform: scale(1); opacity: 1; }
+        .toast { position: fixed; bottom: -100px; left: 50%; transform: translateX(-50%); transition: bottom 0.5s ease-in-out; z-index: 100; }
+        .toast.show { bottom: 20px; }
+        .toggle-checkbox:checked { right: 0; border-color: #3b82f6; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #3b82f6; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .feed-item { animation: slideIn 0.5s ease-out forwards; }
+        .sort-indicator { opacity: 0.3; }
+        th:hover .sort-indicator { opacity: 0.6; }
+        .sort-indicator.active { opacity: 1; }
+        #instructor-sidebar { transition: transform 0.3s ease-in-out; }
+        #instructor-main-content { transition: margin-left 0.3s ease-in-out; }
+
+        .student-nav-link { border-color: transparent; color: #6b7280; }
+        .student-nav-link.active { border-color: #3b82f6; color: #3b82f6; }
+        html.dark .student-nav-link.active { color: #60a5fa; border-color: #60a5fa; }
+        .student-page { display: none; }
+        .student-page.active { display: block; }
+
+        #instructor-view.sidebar-collapsed #instructor-sidebar {
+            transform: translateX(-100%);
+        }
+        #instructor-view.sidebar-collapsed #instructor-main-content {
+            margin-left: 0 !important;
+        }
+    </style>
+</head>
+<body class="antialiased text-gray-800 dark:text-gray-200">
+
+<!-- Login Page -->
+<div id="login-page" class="flex items-center justify-center h-screen bg-white dark:bg-gray-900">
+    <div class="w-full max-w-md p-8 space-y-8 bg-white rounded-2xl shadow-xl dark:bg-gray-800">
+        <div class="text-center">
+            <div class="flex justify-center mb-4">
+                <svg class="h-12 w-12 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm-.707 12.243a1 1 0 010-1.414l.707-.707a1 1 0 111.414 1.414l-.707.707a1 1 0 01-1.414 0zM17 15a1 1 0 100 2h-1a1 1 0 100-2h1z"/></svg>
+            </div>
+            <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Welcome to Lighthouse</h1>
+            <p class="mt-2 text-gray-500 dark:text-gray-400">Select your role to continue</p>
+        </div>
+        <div class="grid grid-cols-1 gap-4">
+            <button id="login-instructor" class="w-full px-4 py-3 text-lg font-semibold text-white bg-blue-600 rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800">
+                Login as Instructor
+            </button>
+            <button id="login-student" class="w-full px-4 py-3 text-lg font-semibold text-blue-700 bg-blue-100 rounded-lg hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:bg-gray-700 dark:text-blue-300 dark:hover:bg-gray-600 dark:focus:ring-offset-gray-800">
+                Login as Student
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Main application wrapper, hidden by default -->
+<div id="main-app" class="hidden">
+    <!-- INSTRUCTOR VIEW -->
+    <div id="instructor-view" class="hidden">
+        <div class="relative min-h-screen bg-white dark:bg-gray-900">
+            <!-- Sidebar -->
+            <div id="instructor-sidebar" class="fixed inset-y-0 left-0 flex flex-col w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 z-20 transform transition-transform duration-300 ease-in-out">
+                <div class="flex items-center justify-center h-16 bg-white dark:bg-black border-b border-gray-200 dark:border-gray-700">
+                    <svg class="h-8 w-8 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm-.707 12.243a1 1 0 010-1.414l.707-.707a1 1 0 111.414 1.414l-.707.707a1 1 0 01-1.414 0zM17 15a1 1 0 100 2h-1a1 1 0 100-2h1z"/></svg>
+                    <span class="text-gray-900 dark:text-white font-bold uppercase ml-2">Lighthouse</span>
+                </div>
+                <div class="flex flex-col flex-1 overflow-y-auto">
+                    <nav class="flex-1 px-2 py-4">
+                        <a href="#dashboard" class="nav-link flex items-center px-4 py-2 text-gray-600 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"><svg class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 6h16M4 12h16M4 18h7"/></svg>Dashboard</a>
+                        <a href="#live-feed" class="nav-link flex items-center px-4 py-2 mt-2 text-gray-600 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"><svg class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.636 5.636a9 9 0 0112.728 0M18.364 18.364A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>Live Feed</a>
+                        <a href="#reports" class="nav-link flex items-center px-4 py-2 mt-2 text-gray-600 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"><svg class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>Reports</a>
+                        <a href="#settings" class="nav-link flex items-center px-4 py-2 mt-2 text-gray-600 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"><svg class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Settings</a>
+                        <a href="#profile" class="nav-link flex items-center px-4 py-2 mt-2 text-gray-600 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"><svg class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>Profile</a>
+                    </nav>
+                </div>
+            </div>
+
+            <!-- Main content -->
+            <div id="instructor-main-content" class="flex flex-col flex-1 overflow-y-auto md:ml-64 transition-all duration-300 ease-in-out">
+                <div class="flex items-center justify-between h-16 bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">
+                    <div class="flex items-center">
+                        <button id="sidebar-toggle" class="p-2 ml-2 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none focus:ring">
+                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                        </button>
+                        <h1 id="page-title" class="text-2xl font-bold px-4">Dashboard</h1>
+                    </div>
+                    <button id="logout-btn-instructor" class="mr-6 px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-lg shadow-md hover:bg-red-700">Logout</button>
+                </div>
+                <main class="p-4 md:p-8">
+                    <!-- PAGE: Dashboard -->
+                    <div id="page-dashboard" class="page">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Total Learners</h3><p id="stat-total-learners" class="mt-2 text-3xl font-bold">12</p></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Learners at Risk</h3><p id="stat-at-risk" class="mt-2 text-3xl font-bold text-yellow-500">0</p></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">High Risk</h3><p id="stat-high-risk" class="mt-2 text-3xl font-bold text-red-500">0</p></div>
+                        </div>
+                        <div class="flex flex-wrap gap-4 items-center justify-between mb-4">
+                            <input type="text" id="dashboard-search" placeholder="Search by name or email..." class="w-full md:w-auto flex-grow p-2 border rounded-md dark:bg-gray-700 dark:border-gray-600 focus:ring-blue-500 focus:border-blue-500">
+                            <button id="auto-nudge-btn" class="px-4 py-2 bg-purple-600 text-white font-semibold rounded-lg shadow-md hover:bg-purple-700 flex items-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                                Run Auto-Nudge
+                            </button>
+                        </div>
+                        <div id="bulk-action-bar" class="hidden flex items-center space-x-4 p-3 bg-blue-100 dark:bg-gray-700 rounded-lg mb-4 transition-all">
+                            <span id="selected-count" class="font-semibold text-blue-800 dark:text-blue-200">0 selected</span>
+                            <select id="bulk-action-select" class="rounded-md border-gray-300 dark:bg-gray-600 dark:border-gray-500 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <option>Send Nudge</option>
+                            </select>
+                            <button id="apply-bulk-action" class="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Apply</button>
+                        </div>
+                        <div class="bg-white rounded-lg shadow-xl overflow-hidden dark:bg-gray-800">
+                            <div class="p-6 border-b dark:border-gray-700"><h2 class="text-lg font-semibold">Learner Cohort Status</h2></div>
+                            <div class="overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700"><thead class="bg-gray-50 dark:bg-gray-700"><tr>
+                                <th class="px-4 py-3"><input type="checkbox" id="select-all-learners" class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"></th>
+                                <th data-sort-key="name" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase cursor-pointer">Learner <span class="sort-indicator">↕️</span></th>
+                                <th data-sort-key="score" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase cursor-pointer">Engagement Score <span class="sort-indicator">↕️</span></th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Avg. Quiz Score</th>
+                                <th data-sort-key="status" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase cursor-pointer">Risk Status <span class="sort-indicator">↕️</span></th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Last Login</th>
+                                <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Action</th></tr></thead>
+                                <tbody id="dashboard-body" class="divide-y dark:divide-gray-700"></tbody></table>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- PAGE: Live Feed -->
+                    <div id="page-live-feed" class="page">
+                         <div class="bg-white rounded-lg shadow-xl p-6 dark:bg-gray-800">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-xl font-bold">Live Activity Feed</h2>
+                                <input type="text" id="feed-filter" placeholder="Filter by name or action..." class="w-1/3 p-2 border rounded-md dark:bg-gray-700 dark:border-gray-600">
+                            </div>
+                            <ul id="feed-list" class="space-y-3 h-[60vh] overflow-y-auto pr-2"></ul>
+                        </div>
+                    </div>
+                    <!-- PAGE: Learner Details -->
+                    <div id="page-learner-detail" class="page"></div>
+                    <!-- PAGE: Reports -->
+                    <div id="page-reports" class="page">
+                        <div class="flex justify-between items-center mb-8">
+                            <h2 class="text-2xl font-bold">Reports & Analytics</h2>
+                            <button id="export-csv-btn" class="px-4 py-2 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700">Export to CSV</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Avg. Engagement Score</h3><p id="report-avg-score" class="mt-2 text-3xl font-bold text-blue-500">0</p></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Nudges Sent (Week)</h3><p id="report-nudges-sent" class="mt-2 text-3xl font-bold">0</p></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Most Effective Nudge</h3><p id="report-effective-nudge" class="mt-2 text-xl font-bold">Mentor Connect</p></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Avg. Quiz Score</h3><p id="report-avg-quiz" class="mt-2 text-3xl font-bold text-green-500">0%</p></div>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="font-semibold mb-4">Learner Risk Distribution</h3><canvas id="riskDistributionChart"></canvas></div>
+                            <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800"><h3 class="font-semibold mb-4">Nudge Effectiveness</h3><canvas id="nudgeEffectivenessChart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg shadow-md dark:bg-gray-800 mb-8">
+                            <h3 class="font-semibold mb-4">Cohort Average Engagement Over Time</h3>
+                            <canvas id="cohortTrendChart"></canvas>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            <div class="bg-white rounded-lg shadow-xl overflow-hidden dark:bg-gray-800">
+                                 <div class="p-4 border-b dark:border-gray-700"><h3 class="font-semibold">Top Performing Learners</h3></div>
+                                 <table class="min-w-full"><tbody id="top-learners-table" class="divide-y dark:divide-gray-700"></tbody></table>
+                            </div>
+                             <div class="bg-white rounded-lg shadow-xl overflow-hidden dark:bg-gray-800">
+                                 <div class="p-4 border-b dark:border-gray-700"><h3 class="font-semibold">Most Improved Learners</h3></div>
+                                 <table class="min-w-full"><tbody id="improved-learners-table" class="divide-y dark:divide-gray-700"></tbody></table>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- PAGE: Settings -->
+                    <div id="page-settings" class="page"><div class="bg-white rounded-lg shadow-xl p-6 md:p-8 dark:bg-gray-800"><h2 class="text-xl font-bold mb-6 border-b pb-4 dark:border-gray-700">Settings</h2><div class="space-y-8">
+                        <div><h3 class="text-lg font-medium">General</h3><div class="mt-4 space-y-4">
+                            <div class="flex items-center justify-between p-4 border rounded-lg dark:border-gray-700"><label class="font-medium">Dark Mode</label><div class="relative inline-block w-10 mr-2 align-middle select-none"><input type="checkbox" id="darkModeToggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"/><label for="darkModeToggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label></div></div>
+                            <div class="flex items-center justify-between p-4 border rounded-lg dark:border-gray-700"><label class="font-medium">Email Notifications</label><div class="relative inline-block w-10 mr-2 align-middle select-none"><input type="checkbox" id="emailNotifications" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" checked/><label for="emailNotifications" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label></div></div>
+                        </div></div>
+                        <div><h3 class="text-lg font-medium">Engagement Score Weights</h3><div class="mt-4 space-y-6 p-4 border rounded-lg dark:border-gray-700">
+                            <div><label for="videoWeight" class="block text-sm font-medium">Videos Watched Weight (<span id="videoWeightLabel">1.5</span>)</label><input type="range" id="videoWeight" min="0" max="3" step="0.1" value="1.5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-600"></div>
+                            <div><label for="quizWeight" class="block text-sm font-medium">Quiz Score Weight (<span id="quizWeightLabel">0.5</span>)</label><input type="range" id="quizWeight" min="0" max="2" step="0.1" value="0.5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-600"></div>
+                            <div><label for="inactivityPenalty" class="block text-sm font-medium">Inactivity Penalty (<span id="inactivityPenaltyLabel">5</span> per day)</label><input type="range" id="inactivityPenalty" min="0" max="10" step="1" value="5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-600"></div>
+                        </div></div>
+                        <div><h3 class="text-lg font-medium">Risk Thresholds</h3><div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 p-4 border rounded-lg dark:border-gray-700">
+                            <div><label for="atRiskScore" class="block text-sm font-medium">'At Risk' Score Below</label><input type="number" id="atRiskScore" value="70" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600"></div>
+                            <div><label for="highRiskScore" class="block text-sm font-medium">'High Risk' Score Below</label><input type="number" id="highRiskScore" value="40" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600"></div>
+                        </div></div>
+                        <div class="flex justify-end pt-4"><button id="save-settings-btn" class="px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Save Changes</button></div>
+                    </div></div></div>
+                    <!-- PAGE: Profile -->
+                    <div id="page-profile" class="page"></div>
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <!-- STUDENT VIEW -->
+    <div id="student-view" class="hidden">
+        <div class="flex flex-col h-screen bg-white dark:bg-gray-900">
+             <div class="flex items-center justify-between h-16 bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700 px-8">
+                <h1 id="student-welcome" class="text-2xl font-bold">Student Dashboard</h1>
+                <button id="logout-btn-student" class="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-lg shadow-md hover:bg-red-700">Logout</button>
+            </div>
+            <nav class="px-8 border-b border-gray-200 dark:border-gray-700">
+                <div id="student-nav-links" class="flex space-x-4">
+                    <a href="#dashboard" class="student-nav-link py-3 px-1 border-b-2 font-medium text-sm">Dashboard</a>
+                    <a href="#peers" class="student-nav-link py-3 px-1 border-b-2 font-medium text-sm">Peers</a>
+                    <a href="#settings" class="student-nav-link py-3 px-1 border-b-2 font-medium text-sm">Settings</a>
+                </div>
+            </nav>
+            <main id="student-main-content" class="p-4 md:p-8 flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-900/50">
+                <div id="student-page-dashboard" class="student-page"></div>
+                <div id="student-page-peers" class="student-page"></div>
+                <div id="student-page-settings" class="student-page"></div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<!-- Modal & Toast -->
+<div id="nudge-modal" class="modal-backdrop"><div class="modal bg-white dark:bg-gray-800 rounded-lg shadow-2xl w-full max-w-lg m-4">
+    <div class="p-6"><div class="flex items-start"><div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-blue-100 sm:mx-0 sm:h-10 sm:w-10">
+        <svg class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg></div>
+        <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left"><h3 class="text-lg leading-6 font-medium" id="modal-title">Send Nudge to Learner</h3><div class="mt-4 space-y-4">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Choose a nudge type for <strong id="modal-learner-name"></strong>.</p>
+            <div><label for="nudgeType" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Nudge Type</label><select id="nudgeType" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md dark:bg-gray-700 dark:border-gray-600">
+                <option>Gentle Reminder</option><option>Micro-Assessment Link</option><option>Mentor Connect Invite</option></select></div>
+            <div id="email-preview-container" class="bg-gray-50 dark:bg-gray-700 p-4 rounded-md border dark:border-gray-600"><p class="text-xs text-gray-500 dark:text-gray-400 font-semibold">EMAIL PREVIEW</p><p class="text-sm mt-2" id="modal-email-body"></p></div>
+        </div></div></div></div>
+    <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse rounded-b-lg">
+        <button id="send-nudge-btn" type="button" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Send Nudge</button>
+        <button id="cancel-nudge-btn" type="button" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 dark:border-gray-600 text-base font-medium hover:bg-gray-50 sm:mt-0 sm:w-auto sm:text-sm">Cancel</button>
+    </div></div></div>
+<div id="toast-notification" class="toast bg-gray-900 text-white text-sm font-medium py-3 px-5 rounded-full shadow-lg dark:bg-blue-500"><p id="toast-message"></p></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // --- 1. DATA & STATE MANAGEMENT ---
+    const learnersData = [
+        { id: 1, name: 'Aarav Sharma', email: 'aarav@example.com', lastLogin: '2025-09-04T10:00:00Z', videosWatched: 28, quizScore: 92, previousScore: 85, avatar: 'https://placehold.co/40x40/93c5fd/3b82f6?text=A', engagementHistory: [60, 75, 80, 85, 95], nudgeHistory: [{date: '2025-09-02', type: 'Mentor Connect Invite'}], interactionHistory: [], goals: [{ text: 'Complete Module 3 quizzes', done: true }, { text: 'Review integration by parts', done: false }, { text: 'Start final project outline', done: false }], peers: [3, 11] },
+        { id: 2, name: 'Vivaan Patel', email: 'vivaan@example.com', lastLogin: '2025-08-25T11:30:00Z', videosWatched: 10, quizScore: 65, previousScore: 50, avatar: 'https://placehold.co/40x40/d1d5db/4b5563?text=V', engagementHistory: [80, 70, 65, 50, 42], nudgeHistory: [{date: '2025-08-28', type: 'Gentle Reminder'}], interactionHistory: [], peers: [] },
+        { id: 3, name: 'Aditya Singh', email: 'aditya@example.com', lastLogin: '2025-09-05T20:15:00Z', videosWatched: 35, quizScore: 88, previousScore: 90, avatar: 'https://placehold.co/40x40/a7f3d0/059669?text=A', engagementHistory: [70, 72, 85, 90, 98], nudgeHistory: [], interactionHistory: [{date: '2025-09-02T15:00:00Z', note: 'Phone call to discuss project progress. Very engaged.'}], peers: [] },
+        { id: 4, name: 'Diya Gupta', email: 'diya@example.com', lastLogin: '2025-09-01T14:00:00Z', videosWatched: 20, quizScore: 75, previousScore: 78, avatar: 'https://placehold.co/40x40/fbcfe8/be185d?text=D', engagementHistory: [90, 85, 75, 78, 72], nudgeHistory: [], interactionHistory: [], peers: [] },
+        { id: 5, name: 'Ishaan Reddy', email: 'ishaan@example.com', lastLogin: '2025-08-15T09:00:00Z', videosWatched: 5, quizScore: 45, previousScore: 30, avatar: 'https://placehold.co/40x40/fecaca/dc2626?text=I', engagementHistory: [60, 50, 40, 30, 25], nudgeHistory: [{date: '2025-08-20', type: 'Gentle Reminder'}, {date: '2025-08-25', type: 'Mentor Connect Invite'}], interactionHistory: [], peers: [] },
+        { id: 6, name: 'Priya Kumar', email: 'priya@example.com', lastLogin: '2025-09-03T18:45:00Z', videosWatched: 25, quizScore: 95, previousScore: 80, avatar: 'https://placehold.co/40x40/c7d2fe/4338ca?text=P', engagementHistory: [65, 70, 80, 88, 92], nudgeHistory: [], interactionHistory: [], peers: [] },
+        { id: 7, name: 'Rohan Mehta', email: 'rohan@example.com', lastLogin: '2025-08-28T12:00:00Z', videosWatched: 15, quizScore: 58, previousScore: 60, avatar: 'https://placehold.co/40x40/ddd6fe/6d28d9?text=R', engagementHistory: [75, 68, 60, 55, 60], nudgeHistory: [{date: '2025-09-01', type: 'Micro-Assessment Link'}], interactionHistory: [], peers: [] },
+        { id: 8, name: 'Ananya Joshi', email: 'ananya@example.com', lastLogin: '2025-08-20T22:00:00Z', videosWatched: 8, quizScore: 71, previousScore: 65, avatar: 'https://placehold.co/40x40/fef08a/ca8a04?text=A', engagementHistory: [88, 80, 75, 65, 58], nudgeHistory: [], interactionHistory: [], peers: [] },
+        { id: 9, name: 'Riya Chauhan', email: 'riya@example.com', lastLogin: '2025-09-06T08:00:00Z', videosWatched: 30, quizScore: 90, previousScore: 88, avatar: 'https://placehold.co/40x40/86efac/166534?text=R', engagementHistory: [78, 80, 85, 88, 94], nudgeHistory: [], interactionHistory: [], peers: [] },
+        { id: 10, name: 'Kabir Verma', email: 'kabir@example.com', lastLogin: '2025-09-02T15:00:00Z', videosWatched: 18, quizScore: 81, previousScore: 75, avatar: 'https://placehold.co/40x40/fca5a5/7f1d1d?text=K', engagementHistory: [65, 70, 72, 75, 80], nudgeHistory: [], interactionHistory: [], peers: [] },
+        { id: 11, name: 'Saanvi Agarwal', email: 'saanvi@example.com', lastLogin: '2025-09-05T11:00:00Z', videosWatched: 40, quizScore: 98, previousScore: 95, avatar: 'https://placehold.co/40x40/a5b4fc/312e81?text=S', engagementHistory: [85, 88, 90, 95, 99], nudgeHistory: [], interactionHistory: [], peers: [1] },
+        { id: 12, name: 'Arjun Nair', email: 'arjun@example.com', lastLogin: '2025-08-18T13:00:00Z', videosWatched: 2, quizScore: 35, previousScore: 40, avatar: 'https://placehold.co/40x40/fdba74/7c2d12?text=A', engagementHistory: [55, 50, 45, 40, 32], nudgeHistory: [{date: '2025-08-22', type: 'Gentle Reminder'}], interactionHistory: [], peers: [] },
+    ];
+    let liveFeedEvents = [
+        { learner: 'Aarav Sharma', action: 'completed quiz "Calculus Basics"', score: 95, icon: '✅', type: 'achievement', date: new Date('2025-09-06T10:00:00Z') },
+        { learner: 'Diya Gupta', action: 'watched video "Intro to Derivatives"', icon: '▶️', type: 'progress', date: new Date('2025-09-06T09:30:00Z') },
+        { learner: 'Priya Kumar', action: 'posted in the "Module 3" forum', icon: '💬', type: 'progress', date: new Date('2025-09-06T08:00:00Z') },
+        { learner: 'Aditya Singh', action: 'submitted assignment "Proof by Induction"', icon: '📄', type: 'achievement', date: new Date('2025-09-05T20:00:00Z') },
+        { learner: 'Vivaan Patel', action: 'failed quiz "Basic Algebra"', score: 40, icon: '⚠️', type: 'warning', date: new Date('2025-09-05T18:00:00Z') }
+    ];
+    const instructorActivity = [
+        { action: 'Sent bulk nudge to 3 learners', date: '2025-09-06T14:30:00Z', icon: '✉️' },
+        { action: 'Exported a CSV report', date: '2025-09-06T11:00:00Z', icon: '📄' },
+        { action: 'Logged an interaction for Aditya Singh', date: '2025-09-05T15:00:00Z', icon: '👤' },
+        { action: 'Updated engagement score weights', date: '2025-09-05T09:15:00Z', icon: '⚙️' },
+    ];
+    const courseModules = [
+        { name: 'Module 1: Calculus Basics', total: 10, completed: 10 },
+        { name: 'Module 2: Advanced Derivatives', total: 8, completed: 6 },
+        { name: 'Module 3: Integration Techniques', total: 12, completed: 3 },
+        { name: 'Module 4: Final Project', total: 1, completed: 0 },
+    ];
+    const announcements = [
+        { text: 'Welcome to the new semester! Office hours are Tuesdays at 2 PM.', date: '2025-09-01' },
+        { text: 'Reminder: The Module 2 quiz is due this Friday.', date: '2025-09-05' }
+    ];
+    const deadlines = [
+        { name: 'Module 2 Quiz', due: '2025-09-12' },
+        { name: 'Project Proposal', due: '2025-09-19' },
+    ];
+    let instructorProfile = { name: 'Dr. Anish Hongekar', title: 'Lead Instructor', email: 'anish.h@university.edu', avatarText: 'AH' };
+
+    let processedLearners = [];
+    let chartInstances = {};
+    let liveFeedInterval;
+    let settings = { videoWeight: 1.5, quizWeight: 0.5, inactivityPenalty: 5, atRiskScore: 70, highRiskScore: 40 };
+    let currentSort = { key: 'status', direction: 'desc' };
+    let currentLearnerIds = [];
+    let currentStudentPage = 'dashboard';
+
+    // --- 2. CORE LOGIC & UTILITIES ---
+    const calculateDaysSinceLogin = (d) => Math.max(0, Math.floor((new Date('2025-09-06') - new Date(d)) / 864e5));
+    const calculateEngagementScore = (l,d) => Math.min(100, Math.max(0,Math.round(l.videosWatched*settings.videoWeight + l.quizScore*settings.quizWeight - (d > 3 ? d * settings.inactivityPenalty : 0))));
+    const determineRiskStatus = (s,d) => {
+        if (s < settings.highRiskScore || d > 10) return {text:'High Risk',color:'red',priority:3};
+        if (s < settings.atRiskScore || d > 5) return {text:'At Risk',color:'yellow',priority:2};
+        return {text:'Engaged',color:'green',priority:1};
+    };
+    const getInitials = (name) => name.split(' ').map(n => n[0]).join('').toUpperCase();
+    const logInstructorAction = (action, icon) => {
+        const newActivity = { action, date: new Date().toISOString(), icon };
+        instructorActivity.unshift(newActivity);
+        const newFeedEvent = { learner: instructorProfile.name, action, icon, type: 'progress', date: new Date() };
+        liveFeedEvents.unshift(newFeedEvent);
+        if (document.getElementById('page-live-feed').classList.contains('active')) {
+             addFeedItem(newFeedEvent, true);
+        }
+    };
+
+    // --- 3. PAGE ROUTING & RENDERING ---
+    const pages = document.querySelectorAll('.page');
+    const navLinks = document.querySelectorAll('.nav-link');
+    const pageTitle = document.getElementById('page-title');
+
+    function showPage(pageId) {
+        clearInterval(liveFeedInterval);
+        pages.forEach(page => page.classList.remove('active'));
+        document.getElementById(`page-${pageId}`).classList.add('active');
+        navLinks.forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${pageId}`));
+        pageTitle.textContent = pageId.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+
+    function router() {
+        const hash = window.location.hash.substring(1) || 'dashboard';
+        const [pageId, param] = hash.split('/');
+        Object.values(chartInstances).forEach(chart => chart.destroy());
+        chartInstances = {};
+        if (pageId === 'learner' && param) { renderLearnerDetailPage(param); }
+        else if (pageId === 'reports') { renderReportsPage(); showPage('reports'); }
+        else if (pageId === 'settings') { showPage('settings'); }
+        else if (pageId === 'profile') { renderProfilePage(); showPage('profile'); }
+        else if (pageId === 'live-feed') { renderLiveFeedPage(); showPage('live-feed'); }
+        else { renderDashboard(); showPage('dashboard'); }
+    }
+
+    // RENDER FUNCTIONS
+    function processAllLearners() {
+         processedLearners = learnersData.map(learner => {
+            const daysSinceLogin = calculateDaysSinceLogin(learner.lastLogin);
+            const score = calculateEngagementScore(learner, daysSinceLogin);
+            const status = determineRiskStatus(score, daysSinceLogin);
+            const improvement = score - learner.previousScore;
+            return { ...learner, daysSinceLogin, score, status, improvement };
+        });
+    }
+
+    function renderDashboard() {
+        let r=0,h=0;
+        processedLearners.forEach(l=>{ if(l.status.text==='At Risk')r++; if(l.status.text==='High Risk')h++; });
+        document.getElementById('stat-total-learners').textContent=learnersData.length;
+        document.getElementById('stat-at-risk').textContent=r;
+        document.getElementById('stat-high-risk').textContent=h;
+        sortLearners(currentSort.key, true);
+        addNudgeButtonListeners();
+        updateBulkActionBar();
+    }
+
+    function populateDashboardTable(learnersToRender) {
+        const body=document.getElementById('dashboard-body');
+        body.innerHTML='';
+        const c={red:'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',yellow:'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',green:'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300'};
+        if (learnersToRender.length === 0) {
+            body.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-gray-500">No learners found.</td></tr>`;
+            return;
+        }
+        learnersToRender.forEach(l=>{
+            body.innerHTML+=`<tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                <td class="px-4 py-4"><input type="checkbox" class="learner-checkbox rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50" data-learner-id="${l.id}"></td>
+                <td class="px-6 py-4"><div class="flex items-center"><img class="h-10 w-10 rounded-full" src="${l.avatar}" alt="${l.name}"><div class="ml-4"><a href="#learner/${l.id}" class="text-sm font-medium text-blue-600 hover:underline">${l.name}</a><div class="text-sm text-gray-500 dark:text-gray-400">${l.email}</div></div></div></td>
+                <td class="px-6 py-4"><div class="text-sm font-semibold">${l.score}/100</div></td>
+                <td class="px-6 py-4"><div class="text-sm font-semibold">${l.quizScore}%</div></td>
+                <td class="px-6 py-4"><span class="px-2 inline-flex text-xs font-semibold rounded-full ${c[l.status.color]}">${l.status.text}</span></td>
+                <td class="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">${l.daysSinceLogin} days ago</td>
+                <td class="px-6 py-4 text-center"><button data-learner-id="${l.id}" class="nudge-button font-semibold text-blue-600 hover:text-blue-900 disabled:text-gray-400" ${l.status.priority<2?'disabled':''}>Nudge</button></td>
+            </tr>`;
+        });
+        addNudgeButtonListeners();
+    }
+
+    function renderLearnerDetailPage(id) {
+        const learner = processedLearners.find(p => p.id == id);
+        if (!learner) { window.location.hash = '#dashboard'; return; }
+        const page = document.getElementById('page-learner-detail');
+        const riskColors = {red:'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',yellow:'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',green:'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300'};
+        const nudges = learner.nudgeHistory.map(n => ({ ...n, isNudge: true, dateObj: new Date(n.date) }));
+        const interactions = learner.interactionHistory.map(i => ({ ...i, isInteraction: true, dateObj: new Date(i.date) }));
+        const activityHistory = [...nudges, ...interactions].sort((a, b) => b.dateObj - a.dateObj);
+        const historyHTML = activityHistory.length > 0 ? activityHistory.map(item => {
+            if (item.isNudge) {
+                return `<li class="flex justify-between py-2 border-b dark:border-gray-700"><span class="text-sm">✉️ Nudge: ${item.type}</span><span class="text-sm text-gray-500 dark:text-gray-400">${new Date(item.date).toLocaleDateString()}</span></li>`;
+            } else {
+                 return `<li class="py-2 border-b dark:border-gray-700"><div class="flex justify-between"><span class="text-sm font-semibold">👤 Manual Log</span><span class="text-sm text-gray-500 dark:text-gray-400">${new Date(item.date).toLocaleDateString()}</span></div><p class="text-sm mt-1 text-gray-600 dark:text-gray-300 pl-1">${item.note}</p></li>`;
+            }
+        }).join('') : '<p class="text-sm text-gray-500 italic">No activity recorded.</p>';
+        const videoPoints = Math.round(learner.videosWatched * settings.videoWeight);
+        const quizPoints = Math.round(learner.quizScore * settings.quizWeight);
+        const inactivityPenalty = (learner.daysSinceLogin > 3 ? learner.daysSinceLogin * settings.inactivityPenalty : 0);
+        page.innerHTML = `
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 mb-8"><div class="flex items-center"><img class="h-20 w-20 rounded-full" src="${learner.avatar}" alt="${learner.name}"><div class="ml-6"><h2 class="text-2xl font-bold">${learner.name}</h2><p class="text-gray-600 dark:text-gray-400">${learner.email}</p><span class="mt-2 px-3 py-1 inline-flex text-sm font-semibold rounded-full ${riskColors[learner.status.color]}">${learner.status.text}</span></div></div></div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md"><h3 class="font-semibold mb-4">Engagement Score Trend</h3><canvas id="engagementTrendChart"></canvas></div>
+                <div class="space-y-8">
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                        <h3 class="font-semibold mb-4">Score Breakdown</h3>
+                        <ul class="text-sm space-y-2"><li class="flex justify-between"><span>Video Points:</span> <span class="font-semibold text-green-500">+${videoPoints}</span></li><li class="flex justify-between"><span>Quiz Points:</span> <span class="font-semibold text-green-500">+${quizPoints}</span></li><li class="flex justify-between"><span>Inactivity Penalty:</span> <span class="font-semibold text-red-500">-${inactivityPenalty}</span></li><li class="flex justify-between border-t pt-2 mt-2 dark:border-gray-600"><strong>Final Score:</strong> <strong class="text-lg">${learner.score}</strong></li></ul>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                        <h3 class="font-semibold mb-2">Log an Interaction</h3>
+                        <textarea id="interaction-note" rows="3" class="w-full p-2 border rounded-md dark:bg-gray-700 dark:border-gray-600" placeholder="Log a call, meeting, etc."></textarea>
+                        <button id="log-interaction-btn" data-learner-id="${learner.id}" class="mt-2 w-full px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Log Interaction</button>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-8 bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md"><h3 class="font-semibold mb-4">Activity History</h3><ul class="space-y-2">${historyHTML}</ul></div>`;
+        showPage('learner-detail');
+        pageTitle.textContent = `Learner: ${learner.name}`;
+        new Chart(document.getElementById('engagementTrendChart').getContext('2d'), { type:'line', data:{ labels:['W1','W2','W3','W4','W5'], datasets:[{label:'Score',data:learner.engagementHistory,borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,0.1)',fill:true,tension:0.3}]}});
+        document.getElementById('log-interaction-btn').addEventListener('click', (e) => {
+            const note = document.getElementById('interaction-note').value.trim();
+            if (note) {
+                const learnerId = e.target.dataset.learnerId;
+                const learner = learnersData.find(l => l.id == learnerId);
+                learner.interactionHistory.push({ date: new Date().toISOString(), note: note });
+                logInstructorAction(`logged interaction for ${learner.name}`, '👤');
+                processAllLearners();
+                renderLearnerDetailPage(learnerId);
+                showToast("Interaction logged successfully!");
+            }
+        });
+    }
+
+    function renderProfilePage() {
+        const page = document.getElementById('page-profile');
+        const now = new Date('2025-09-06T14:48:00Z');
+        const timeAgo = (date) => {
+            const seconds = Math.floor((now - new Date(date)) / 1000);
+            if (seconds < 60) return "Just now";
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes}m ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours}h ago`;
+            return `${Math.floor(hours/24)}d ago`;
+        };
+        page.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-1 bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 h-fit">
+                <div class="relative w-24 h-24 mx-auto mb-4">
+                    <img id="profile-avatar" class="h-24 w-24 rounded-full" src="https://placehold.co/100x100/60a5fa/FFFFFF?text=${instructorProfile.avatarText}" alt="Admin Profile">
+                    <button id="change-photo-btn" class="absolute bottom-0 right-0 bg-blue-600 text-white rounded-full p-1.5 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L15.232 5.232z"></path></svg></button>
+                </div>
+                <div class="text-center mb-6">
+                    <h2 id="profile-name-display" class="text-2xl font-bold">${instructorProfile.name}</h2>
+                    <p id="profile-title-display" class="text-gray-500 dark:text-gray-400">${instructorProfile.title}</p>
+                </div>
+                <form id="profile-form" class="space-y-4">
+                    <div><label for="profile-name" class="block text-sm font-medium">Full Name</label><input type="text" id="profile-name" value="${instructorProfile.name}" disabled class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600 disabled:opacity-70 disabled:cursor-not-allowed"></div>
+                    <div><label for="profile-title" class="block text-sm font-medium">Title</label><input type="text" id="profile-title" value="${instructorProfile.title}" disabled class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600 disabled:opacity-70 disabled:cursor-not-allowed"></div>
+                    <div><label for="profile-email" class="block text-sm font-medium">Email Address</label><input type="email" id="profile-email" value="${instructorProfile.email}" disabled class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600 disabled:opacity-70 disabled:cursor-not-allowed"></div>
+                    <div id="profile-actions" class="pt-2">
+                        <button type="button" id="edit-profile-btn" class="w-full px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Edit Profile</button>
+                        <div id="edit-mode-buttons" class="hidden flex space-x-2"><button type="button" id="save-profile-btn" class="w-full px-4 py-2 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700">Save</button><button type="button" id="cancel-edit-btn" class="w-full px-4 py-2 bg-gray-300 text-gray-800 font-semibold rounded-lg shadow-md hover:bg-gray-400 dark:bg-gray-600 dark:text-white">Cancel</button></div>
+                    </div>
+                </form>
+            </div>
+            <div class="lg:col-span-2 space-y-8">
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                     <h3 class="text-lg font-bold mb-4 border-b pb-2 dark:border-gray-700">Security</h3>
+                     <form id="password-form" class="space-y-4">
+                         <div><label for="current-password" class="block text-sm font-medium">Current Password</label><input type="password" id="current-password" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600"></div>
+                         <div><label for="new-password" class="block text-sm font-medium">New Password</label><input type="password" id="new-password" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600"></div>
+                         <div><label for="confirm-password" class="block text-sm font-medium">Confirm New Password</label><input type="password" id="confirm-password" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm sm:text-sm dark:bg-gray-700 dark:border-gray-600"></div>
+                         <div class="flex justify-end pt-2"><button type="button" id="update-password-btn" class="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Update Password</button></div>
+                     </form>
+                </div>
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                    <h3 class="text-lg font-bold mb-4 border-b pb-2 dark:border-gray-700">Recent Activity</h3>
+                    <ul id="activity-log" class="space-y-4 h-64 overflow-y-auto pr-2">
+                        ${instructorActivity.map(item => `<li class="flex items-center space-x-3"><span class="text-lg">${item.icon}</span><div class="flex-1"><p class="text-sm">${item.action}</p></div><span class="text-xs text-gray-500">${timeAgo(item.date)}</span></li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        </div>`;
+        const formInputs = ['profile-name', 'profile-title', 'profile-email'].map(id => document.getElementById(id));
+        const editBtn = document.getElementById('edit-profile-btn');
+        const saveBtn = document.getElementById('save-profile-btn');
+        const cancelBtn = document.getElementById('cancel-edit-btn');
+        const editModeButtons = document.getElementById('edit-mode-buttons');
+        const toggleEditMode = (isEditing) => {
+            formInputs.forEach(input => input.disabled = !isEditing);
+            editBtn.classList.toggle('hidden', isEditing);
+            editModeButtons.classList.toggle('hidden', !isEditing);
+        };
+        editBtn.addEventListener('click', () => toggleEditMode(true));
+        cancelBtn.addEventListener('click', () => {
+            formInputs.forEach(input => input.value = instructorProfile[input.id.split('-')[1]]);
+            toggleEditMode(false);
+        });
+        saveBtn.addEventListener('click', () => {
+            instructorProfile.name = formInputs[0].value;
+            instructorProfile.title = formInputs[1].value;
+            instructorProfile.email = formInputs[2].value;
+            instructorProfile.avatarText = getInitials(instructorProfile.name);
+            document.getElementById('profile-name-display').textContent = instructorProfile.name;
+            document.getElementById('profile-title-display').textContent = instructorProfile.title;
+            document.getElementById('profile-avatar').src = `https://placehold.co/100x100/60a5fa/FFFFFF?text=${instructorProfile.avatarText}`;
+            toggleEditMode(false);
+            showToast('Profile updated successfully!');
+        });
+        document.getElementById('update-password-btn').addEventListener('click', () => {
+              document.getElementById('password-form').reset();
+              showToast('Password updated successfully!');
+        });
+        const avatarPlaceholders = ['JD', 'JS', 'AD'];
+        let avatarIndex = avatarPlaceholders.indexOf(instructorProfile.avatarText) ?? 0;
+        document.getElementById('change-photo-btn').addEventListener('click', () => {
+            avatarIndex = (avatarIndex + 1) % avatarPlaceholders.length;
+            instructorProfile.avatarText = avatarPlaceholders[avatarIndex];
+            document.getElementById('profile-avatar').src = `https://placehold.co/100x100/60a5fa/FFFFFF?text=${instructorProfile.avatarText}`;
+            showToast('Profile photo changed!');
+        });
+    }
+
+    // --- STUDENT VIEW RENDER FUNCTIONS ---
+    function showStudentPage(pageId) {
+        currentStudentPage = pageId;
+        document.querySelectorAll('.student-page').forEach(p => p.classList.remove('active'));
+        document.getElementById(`student-page-${pageId}`).classList.add('active');
+
+        document.querySelectorAll('.student-nav-link').forEach(l => {
+            l.classList.toggle('active', l.getAttribute('href') === `#${pageId}`);
+        });
+
+        if (pageId === 'dashboard') renderStudentDashboardPage();
+        else if (pageId === 'peers') renderStudentPeersPage();
+        else if (pageId === 'settings') renderStudentSettingsPage();
+    }
+
+    function renderStudentDashboardPage() {
+        const student = processedLearners.find(l => l.id === 1);
+        if (!student) return;
+
+        const container = document.getElementById('student-page-dashboard');
+        const cohortAvgScore = Math.round(processedLearners.reduce((sum, l) => sum + l.score, 0) / processedLearners.length);
+        const topLearners = [...processedLearners].sort((a, b) => b.score - a.score).slice(0, 3);
+        const daysUntil = (dateStr) => Math.ceil((new Date(dateStr) - new Date('2025-09-06')) / 864e5);
+
+        container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+            <div class="lg:col-span-2 xl:col-span-3 space-y-8">
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                    <h2 class="text-xl font-bold mb-4">📢 Announcements</h2>
+                    <ul class="space-y-3">
+                    ${announcements.map(a => `<li class="p-3 rounded-lg bg-blue-50 dark:bg-gray-700/50 border-l-4 border-blue-500"><p class="text-sm">${a.text}</p><p class="text-xs text-right text-gray-500 dark:text-gray-400">${a.date}</p></li>`).join('')}
+                    </ul>
+                </div>
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">📚 Course Modules</h2>
+                        <ul class="space-y-4">
+                            ${courseModules.map(mod => `<li><p class="font-semibold">${mod.name}</p><div class="flex items-center gap-4 mt-1"><div class="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700"><div class="bg-blue-600 h-2.5 rounded-full" style="width: ${mod.completed/mod.total*100}%"></div></div><span class="text-sm font-medium">${mod.completed}/${mod.total}</span></div></li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">🎯 My Goals</h2>
+                        <ul id="student-goals-list" class="space-y-3 mb-4">
+                            ${(student.goals || []).map((goal, index) => `<li class="flex items-center"><input type="checkbox" id="goal-${index}" data-goal-index="${index}" class="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500" ${goal.done ? 'checked' : ''}><label for="goal-${index}" class="ml-3 text-sm ${goal.done ? 'line-through text-gray-500' : ''}">${goal.text}</label></li>`).join('')}
+                        </ul>
+                        <div class="mt-4 flex gap-2">
+                           <input type="text" id="new-goal-input" placeholder="Add a new goal..." class="flex-grow p-2 border rounded-md dark:bg-gray-700 dark:border-gray-600">
+                           <button id="add-goal-btn" class="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700">Add</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="lg:col-span-1 xl:col-span-1 space-y-8">
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                    <h2 class="text-xl font-bold mb-4">My Stats</h2>
+                    <div class="space-y-4">
+                        <div class="p-4 rounded-lg bg-blue-50 dark:bg-gray-700/50"><h3 class="font-medium text-gray-500 dark:text-gray-400">Engagement Score</h3><p class="text-3xl font-bold text-blue-600 dark:text-blue-400">${student.score}/100</p></div>
+                        <div class="p-4 rounded-lg bg-green-50 dark:bg-gray-700/50"><h3 class="font-medium text-gray-500 dark:text-gray-400">Videos Watched</h3><p class="text-3xl font-bold text-green-600 dark:text-green-400">${student.videosWatched}</p></div>
+                        <div class="p-4 rounded-lg bg-yellow-50 dark:bg-gray-700/50"><h3 class="font-medium text-gray-500 dark:text-gray-400">Average Quiz Score</h3><p class="text-3xl font-bold text-yellow-600 dark:text-yellow-400">${student.quizScore}%</p></div>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                    <h2 class="text-xl font-bold mb-4">🗓️ Upcoming Deadlines</h2>
+                     <ul class="space-y-3">
+                        ${deadlines.map(d => `<li class="flex justify-between items-center p-2 rounded bg-gray-50 dark:bg-gray-700/50"><span class="text-sm font-medium">${d.name}</span><span class="text-sm font-bold text-red-500">${daysUntil(d.due)} days</span></li>`).join('')}
+                     </ul>
+                </div>
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                    <h2 class="text-xl font-bold mb-4">🏆 Leaderboard</h2>
+                    <ul class="space-y-3">
+                        ${topLearners.map((l, i) => `<li class="flex items-center gap-3 ${l.id === student.id ? 'bg-blue-100 dark:bg-blue-900/50 rounded-lg p-2' : ''}"><span class="font-bold text-lg w-5">${i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'}</span><img class="h-8 w-8 rounded-full" src="${l.avatar}" alt="${l.name}"><p class="text-sm font-medium flex-1">${l.name.split(' ')[0]}</p><p class="text-sm font-semibold">${l.score}</p></li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        </div>`;
+
+        const goalList = document.getElementById('student-goals-list');
+        if (goalList) {
+            goalList.addEventListener('change', (e) => {
+                if (e.target.matches('input[type="checkbox"]')) {
+                    const index = e.target.dataset.goalIndex;
+                    const studentData = learnersData.find(l => l.id === student.id);
+                    if (studentData && studentData.goals[index]) {
+                         studentData.goals[index].done = e.target.checked;
+                         e.target.nextElementSibling.classList.toggle('line-through');
+                         e.target.nextElementSibling.classList.toggle('text-gray-500');
+                         showToast("Goal updated!");
+                    }
+                }
+            });
+        }
+
+        const addGoalBtn = document.getElementById('add-goal-btn');
+        if (addGoalBtn) {
+            addGoalBtn.addEventListener('click', () => {
+                const input = document.getElementById('new-goal-input');
+                const newGoalText = input.value.trim();
+                if (newGoalText) {
+                    const studentData = learnersData.find(l => l.id === 1);
+                    if (studentData) {
+                        if (!studentData.goals) {
+                            studentData.goals = [];
+                        }
+                        studentData.goals.push({ text: newGoalText, done: false });
+                        showToast("Goal added!");
+                        input.value = '';
+                        renderStudentDashboardPage(); // Re-render to show the new goal
+                    }
+                }
+            });
+        }
+    }
+
+    function renderStudentPeersPage() {
+        const student = processedLearners.find(l => l.id === 1);
+        const container = document.getElementById('student-page-peers');
+        const peerObjects = (student.peers || []).map(peerId => processedLearners.find(l => l.id === peerId)).filter(Boolean);
+
+        container.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div class="md:col-span-1">
+                    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">Add a Peer</h2>
+                        <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">Find classmates to compare progress and collaborate with.</p>
+                        <div class="relative">
+                            <input type="text" id="add-peer-input" placeholder="Search for peers..." class="w-full p-2 border rounded-md dark:bg-gray-700 dark:border-gray-600">
+                             <div id="peer-search-results" class="relative">
+                                <ul class="absolute w-full bg-white dark:bg-gray-700 border dark:border-gray-600 rounded-md mt-1 z-10 hidden max-h-48 overflow-y-auto"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="md:col-span-2">
+                     <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">My Peers</h2>
+                        <ul id="peer-list" class="space-y-4">
+                            ${peerObjects.length > 0 ? peerObjects.map(p => `
+                                <li class="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-gray-900/50">
+                                    <div class="flex items-center gap-4">
+                                        <img class="h-10 w-10 rounded-full" src="${p.avatar}" alt="${p.name}">
+                                        <div>
+                                            <p class="font-semibold">${p.name}</p>
+                                            <p class="text-sm text-gray-500">${p.email}</p>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                         <p class="text-sm text-gray-500 dark:text-gray-400">Score</p>
+                                         <p class="font-bold text-lg">${p.score}</p>
+                                    </div>
+                                </li>
+                            `).join('') : '<p class="text-gray-500">You haven\'t added any peers yet.</p>'}
+                        </ul>
+                    </div>
+                </div>
+            </div>`;
+
+        const addPeerInput = document.getElementById('add-peer-input');
+        const searchResultsContainer = document.getElementById('peer-search-results');
+        const resultsList = searchResultsContainer.querySelector('ul');
+
+        addPeerInput.addEventListener('input', () => {
+            const searchTerm = addPeerInput.value.trim().toLowerCase();
+            resultsList.innerHTML = '';
+
+            if (searchTerm.length < 1) {
+                resultsList.classList.add('hidden');
+                return;
+            }
+
+            const student = learnersData.find(l => l.id === 1);
+            const existingPeerIds = student.peers || [];
+
+            const matches = learnersData.filter(l =>
+                l.name.toLowerCase().includes(searchTerm) &&
+                l.id !== student.id &&
+                !existingPeerIds.includes(l.id)
+            );
+
+            if (matches.length > 0) {
+                matches.forEach(match => {
+                    const li = document.createElement('li');
+                    li.className = 'p-2 hover:bg-gray-100 dark:hover:bg-gray-600 cursor-pointer';
+                    li.textContent = match.name;
+                    li.dataset.peerId = match.id;
+                    li.dataset.peerName = match.name;
+                    resultsList.appendChild(li);
+                });
+                resultsList.classList.remove('hidden');
+            } else {
+                resultsList.classList.add('hidden');
+            }
+        });
+
+        resultsList.addEventListener('click', (e) => {
+            if (e.target.tagName === 'LI') {
+                const peerId = parseInt(e.target.dataset.peerId, 10);
+                const peerName = e.target.dataset.peerName;
+
+                const studentData = learnersData.find(l => l.id === 1);
+                if (!studentData.peers.includes(peerId)) {
+                    studentData.peers.push(peerId);
+                    showToast(`${peerName} added as a peer!`);
+                    addPeerInput.value = '';
+                    resultsList.classList.add('hidden');
+                    renderStudentPeersPage(); // Re-render to update the list
+                }
+            }
+        });
+    }
+
+    function renderStudentSettingsPage() {
+        const container = document.getElementById('student-page-settings');
+        container.innerHTML = `
+            <div class="max-w-2xl mx-auto">
+                <div class="bg-white rounded-lg shadow-xl p-6 md:p-8 dark:bg-gray-800">
+                    <h2 class="text-xl font-bold mb-6 border-b pb-4 dark:border-gray-700">Settings</h2>
+                    <div class="space-y-8">
+                        <div>
+                            <h3 class="text-lg font-medium">General</h3>
+                            <div class="mt-4 space-y-4">
+                                <div class="flex items-center justify-between p-4 border rounded-lg dark:border-gray-700">
+                                    <label class="font-medium">Dark Mode</label>
+                                    <div class="relative inline-block w-10 mr-2 align-middle select-none">
+                                        <input type="checkbox" id="studentDarkModeToggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"/>
+                                        <label for="studentDarkModeToggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between p-4 border rounded-lg dark:border-gray-700">
+                                    <label class="font-medium">Email Notifications</label>
+                                    <div class="relative inline-block w-10 mr-2 align-middle select-none">
+                                        <input type="checkbox" id="studentEmailNotifications" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" checked/>
+                                        <label for="studentEmailNotifications" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+
+        const studentDarkModeToggle = document.getElementById('studentDarkModeToggle');
+        studentDarkModeToggle.checked = document.documentElement.classList.contains('dark');
+        studentDarkModeToggle.addEventListener('change', () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('darkMode', studentDarkModeToggle.checked);
+            const instructorToggle = document.getElementById('darkModeToggle');
+            if (instructorToggle) instructorToggle.checked = studentDarkModeToggle.checked;
+        });
+    }
+
+    function renderReportsPage() {
+        const totalScores = processedLearners.reduce((sum, l) => sum + l.score, 0);
+        const avgScore = Math.round(totalScores / processedLearners.length);
+        const totalNudges = processedLearners.reduce((sum, l) => sum + l.nudgeHistory.length, 0);
+        const avgQuizScore = Math.round(processedLearners.reduce((sum, l) => sum + l.quizScore, 0) / processedLearners.length);
+        document.getElementById('report-avg-score').textContent = avgScore; document.getElementById('report-nudges-sent').textContent = totalNudges; document.getElementById('report-avg-quiz').textContent = `${avgQuizScore}%`;
+        const counts = processedLearners.reduce((a,l)=>{if(l.status.text==='High Risk')a.h++;else if(l.status.text==='At Risk')a.r++;else a.e++;return a;},{h:0,r:0,e:0});
+        chartInstances.risk = new Chart(document.getElementById('riskDistributionChart').getContext('2d'),{type:'doughnut',data:{labels:['Engaged','At Risk','High Risk'],datasets:[{data:[counts.e,counts.r,counts.h],backgroundColor:['#10b981','#f59e0b','#ef4444']}]}});
+        chartInstances.nudge = new Chart(document.getElementById('nudgeEffectivenessChart').getContext('2d'),{type:'bar',data:{labels:['Reminder','Assessment','Mentor'],datasets:[{label:'Re-engagement %',data:[45,62,85],backgroundColor:['#60a5fa','#3b82f6','#1d4ed8']}]},options:{indexAxis:'y'}});
+        chartInstances.cohort = new Chart(document.getElementById('cohortTrendChart').getContext('2d'), {type:'line', data: {labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'This Week'], datasets: [{label: 'Average Score', data: [75, 72, 78, 82, avgScore], borderColor: '#10b981', tension: 0.2}]} });
+        const topLearners = [...processedLearners].sort((a,b) => b.score - a.score).slice(0, 3);
+        const improvedLearners = [...processedLearners].sort((a,b) => b.improvement - a.improvement).slice(0, 3);
+        document.getElementById('top-learners-table').innerHTML = topLearners.map(l => `<tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50"><td class="p-3"><div class="flex items-center"><img class="h-8 w-8 rounded-full" src="${l.avatar}" alt=""><p class="ml-3 font-medium">${l.name}</p></div></td><td class="p-3 text-right font-semibold">${l.score}</td></tr>`).join('');
+        document.getElementById('improved-learners-table').innerHTML = improvedLearners.map(l => `<tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50"><td class="p-3"><div class="flex items-center"><img class="h-8 w-8 rounded-full" src="${l.avatar}" alt=""><p class="ml-3 font-medium">${l.name}</p></div></td><td class="p-3 text-right font-semibold text-green-500">+${l.improvement}</td></tr>`).join('');
+        document.getElementById('export-csv-btn').addEventListener('click', () => {
+            exportToCSV();
+            logInstructorAction('exported a CSV report', '📄');
+        });
+    }
+
+    const addFeedItem = (event, prepend = false) => {
+        const list = document.getElementById('feed-list');
+        const feedColors = { achievement: 'border-l-4 border-green-500', progress: 'border-l-4 border-blue-500', warning: 'border-l-4 border-yellow-500' };
+        const item = document.createElement('li');
+        item.className = `feed-item flex items-center space-x-4 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg ${feedColors[event.type]}`;
+        item.innerHTML = `<span class="text-2xl">${event.icon}</span><div><p class="font-medium text-sm" data-feed-text>${event.learner} <span class="font-normal text-gray-600 dark:text-gray-400">${event.action}</span> ${event.score ? `<span class="font-bold">${event.score}%</span>` : ''}</p><p class="text-xs text-gray-500">${new Date(event.date).toLocaleTimeString()}</p></div>`;
+        if (prepend) { list.prepend(item); } else { list.appendChild(item); }
+        if (list.children.length > 50) list.lastChild.remove();
+    };
+
+    function renderLiveFeedPage() {
+        const list = document.getElementById('feed-list');
+        list.innerHTML = '';
+        liveFeedEvents.sort((a, b) => b.date - a.date).forEach(event => addFeedItem(event));
+        liveFeedInterval = setInterval(() => {
+            const randomEvent = liveFeedEvents[Math.floor(Math.random() * liveFeedEvents.length)];
+            const newEvent = {...randomEvent, date: new Date() };
+            addFeedItem(newEvent, true);
+        }, 5000);
+        document.getElementById('feed-filter').addEventListener('input', (e) => {
+            const filterText = e.target.value.toLowerCase();
+            document.querySelectorAll('#feed-list li').forEach(item => {
+                const itemText = item.querySelector('[data-feed-text]').textContent.toLowerCase();
+                item.style.display = itemText.includes(filterText) ? '' : 'none';
+            });
+        });
+    }
+
+    // --- 4. INTERACTIVITY & ACTIONS ---
+    function sortLearners(key, keepDirection = false) {
+        if (!keepDirection) { currentSort.direction = (currentSort.key === key && currentSort.direction === 'asc') ? 'desc' : 'asc'; }
+        currentSort.key = key;
+        processedLearners.sort((a, b) => {
+            const valA = key === 'status' ? a.status.priority : (key === 'name' ? a.name : a.score);
+            const valB = key === 'status' ? b.status.priority : (key === 'name' ? b.name : b.score);
+            let comparison = 0;
+            if (valA > valB) comparison = 1; else if (valA < valB) comparison = -1;
+            const direction = (key === 'status' && currentSort.direction === 'asc') || (key !== 'status' && currentSort.direction === 'desc') ? -1 : 1;
+            return comparison * direction;
+        });
+        document.querySelectorAll('th[data-sort-key]').forEach(th => {
+            const indicator = th.querySelector('.sort-indicator');
+            if (th.dataset.sortKey === key) { indicator.classList.add('active'); indicator.textContent = currentSort.direction === 'asc' ? '🔼' : '🔽'; }
+            else { indicator.classList.remove('active'); indicator.textContent = '↕️'; }
+        });
+        populateDashboardTable(processedLearners);
+    }
+    function exportToCSV() {
+        const headers = "ID,Name,Email,Engagement Score,Risk Status,Last Login (Days Ago),Videos Watched,Quiz Score";
+        const rows = processedLearners.map(l => [l.id, l.name, l.email, l.score, l.status.text, l.daysSinceLogin, l.videosWatched, l.quizScore].join(',')).join('\n');
+        const csvContent = "data:text/csv;charset=utf-8," + headers + "\n" + rows;
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `lighthouse_report_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        showToast("Report exported successfully!");
+    }
+    function updateBulkActionBar() {
+        const bulkActionBar = document.getElementById('bulk-action-bar');
+        const selectedCountSpan = document.getElementById('selected-count');
+        const selectAllCheckbox = document.getElementById('select-all-learners');
+        const visibleCheckboxes = [...document.querySelectorAll('#dashboard-body .learner-checkbox')];
+        const selectedCheckboxes = visibleCheckboxes.filter(cb => cb.checked);
+        if (selectedCheckboxes.length > 0) { bulkActionBar.classList.remove('hidden'); selectedCountSpan.textContent = `${selectedCheckboxes.length} selected`; }
+        else { bulkActionBar.classList.add('hidden'); }
+        if (visibleCheckboxes.length > 0 && selectedCheckboxes.length === visibleCheckboxes.length) { selectAllCheckbox.checked = true; selectAllCheckbox.indeterminate = false; }
+        else if (selectedCheckboxes.length > 0) { selectAllCheckbox.checked = false; selectAllCheckbox.indeterminate = true; }
+        else { selectAllCheckbox.checked = false; selectAllCheckbox.indeterminate = false; }
+    }
+
+    // --- 5. NUDGE FUNCTIONALITY ---
+    function runAutomaticNudging() {
+        const today = new Date().toISOString().split('T')[0];
+        let nudgesSent = 0;
+        processedLearners.forEach(learner => {
+            if (learner.status.priority > 1) { // At Risk or High Risk
+                const hasBeenNudgedToday = learner.nudgeHistory.some(n => n.date === today && n.type.includes('Automated'));
+                if (!hasBeenNudgedToday) {
+                    const nudgeType = learner.status.priority === 3 ? 'Automated High-Risk Alert' : 'Automated Gentle Reminder';
+                    const learnerData = learnersData.find(l => l.id === learner.id);
+                    learnerData.nudgeHistory.push({ date: today, type: nudgeType });
+                    nudgesSent++;
+                }
+            }
+        });
+
+        if (nudgesSent > 0) {
+            logInstructorAction(`sent ${nudgesSent} automated nudge(s)`, '⚡️');
+            showToast(`${nudgesSent} automated nudges sent to at-risk learners.`);
+            if (document.getElementById('page-dashboard').classList.contains('active')) {
+                renderDashboard();
+            }
+        } else {
+            showToast("No learners required an automated nudge at this time.");
+        }
+    }
+
+    const modal = document.getElementById('nudge-modal');
+    const emailBody = document.getElementById('modal-email-body');
+    const emailPreviewContainer = document.getElementById('email-preview-container');
+    const nudgeTypeSelect = document.getElementById('nudgeType');
+    const nudgeTemplates = {
+        'Gentle Reminder': "we've noticed you haven't been active lately. We're here to help you get back on track!",
+        'Micro-Assessment Link': "let's test your knowledge with a quick quiz to keep your skills sharp!",
+        'Mentor Connect Invite': "it looks like you could use some guidance. Let's schedule a quick chat with a mentor."
+    };
+    function updateEmailPreview() {
+        if (currentLearnerIds.length === 1) {
+            const learner = learnersData.find(l => l.id === currentLearnerIds[0]);
+            emailBody.textContent = `Hi ${learner.name.split(' ')[0]}, ${nudgeTemplates[nudgeTypeSelect.value]}`;
+        }
+    }
+    function openModal(learners) {
+        const isBulk = Array.isArray(learners);
+        if (isBulk) {
+            currentLearnerIds = learners.map(l => l.id);
+            document.getElementById('modal-title').textContent = `Send Bulk Nudge to ${learners.length} Learners`;
+            const names = learners.slice(0, 3).map(l => l.name.split(' ')[0]).join(', ');
+            document.getElementById('modal-learner-name').textContent = learners.length > 3 ? `${names}...` : names;
+            emailPreviewContainer.style.display = 'none';
+        } else {
+            currentLearnerIds = [learners.id];
+            document.getElementById('modal-title').textContent = 'Send Nudge to Learner';
+            document.getElementById('modal-learner-name').textContent = learners.name;
+            emailPreviewContainer.style.display = 'block';
+            updateEmailPreview();
+        }
+        modal.classList.add('flex','visible');
+    }
+    function closeModal() { modal.classList.remove('visible'); setTimeout(()=>modal.classList.remove('flex'),200); }
+    function addNudgeButtonListeners() { document.querySelectorAll('.nudge-button').forEach(b=>b.addEventListener('click',e=>{ const l = learnersData.find(l=>l.id == e.target.dataset.learnerId); if(l) openModal(l); })); }
+    document.getElementById('cancel-nudge-btn').addEventListener('click', closeModal);
+    nudgeTypeSelect.addEventListener('change', updateEmailPreview);
+    document.getElementById('send-nudge-btn').addEventListener('click',()=>{
+        const nudgeType = nudgeTypeSelect.options[nudgeTypeSelect.selectedIndex].text;
+        const today = new Date().toISOString().split('T')[0];
+        currentLearnerIds.forEach(id => { learnersData.find(l => l.id === id)?.nudgeHistory.push({date: today, type: nudgeType}); });
+        logInstructorAction(`sent "${nudgeType}" to ${currentLearnerIds.length} learner(s)`, '✉️');
+        closeModal();
+        showToast(`${nudgeType} sent to ${currentLearnerIds.length} learner(s)!`);
+        if(document.getElementById('page-dashboard').classList.contains('active')){ renderDashboard(); }
+    });
+
+    // --- 6. SETTINGS FUNCTIONALITY ---
+    const darkModeToggle = document.getElementById('darkModeToggle');
+    if (localStorage.getItem('darkMode') === 'true') { document.documentElement.classList.add('dark'); darkModeToggle.checked = true; }
+    darkModeToggle.addEventListener('change', () => {
+        document.documentElement.classList.toggle('dark');
+        localStorage.setItem('darkMode', darkModeToggle.checked);
+        const studentToggle = document.getElementById('studentDarkModeToggle');
+        if (studentToggle) studentToggle.checked = darkModeToggle.checked;
+     });
+    const settingInputs = {videoWeight:document.getElementById('videoWeight'),quizWeight:document.getElementById('quizWeight'),inactivityPenalty:document.getElementById('inactivityPenalty'),atRiskScore:document.getElementById('atRiskScore'),highRiskScore:document.getElementById('highRiskScore')};
+    Object.keys(settingInputs).forEach(key => { if(settingInputs[key].type==='range')settingInputs[key].addEventListener('input',()=>document.getElementById(`${key}Label`).textContent=settingInputs[key].value); });
+    document.getElementById('save-settings-btn').addEventListener('click', () => {
+        settings.videoWeight=parseFloat(settingInputs.videoWeight.value); settings.quizWeight=parseFloat(settingInputs.quizWeight.value); settings.inactivityPenalty=parseInt(settingInputs.inactivityPenalty.value);
+        settings.atRiskScore=parseInt(settingInputs.atRiskScore.value); settings.highRiskScore=parseInt(settingInputs.highRiskScore.value);
+        processAllLearners(); router(); showToast('Settings saved and scores updated!');
+    });
+
+    // --- 7. TOAST NOTIFICATION ---
+    const toast = document.getElementById('toast-notification');
+    function showToast(message) { toast.children[0].textContent=message; toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'),3000); }
+
+    // --- Initial Load & Event Listeners ---
+    processAllLearners();
+
+    // Login/Logout Listeners
+    const loginPage = document.getElementById('login-page');
+    const mainApp = document.getElementById('main-app');
+    const instructorView = document.getElementById('instructor-view');
+    const studentView = document.getElementById('student-view');
+
+    const logout = () => {
+        mainApp.classList.add('hidden');
+        instructorView.classList.add('hidden');
+        studentView.classList.add('hidden');
+        loginPage.style.display = 'flex';
+        window.location.hash = '';
+    }
+
+    document.getElementById('login-instructor').addEventListener('click', () => {
+        loginPage.style.display = 'none';
+        mainApp.classList.remove('hidden');
+        studentView.classList.add('hidden');
+        instructorView.style.display = 'block';
+        if (window.innerWidth >= 768) { // md breakpoint
+            instructorView.classList.remove('sidebar-collapsed');
+        } else {
+            instructorView.classList.add('sidebar-collapsed');
+        }
+        router();
+    });
+    document.getElementById('login-student').addEventListener('click', () => {
+        loginPage.style.display = 'none';
+        mainApp.classList.remove('hidden');
+        instructorView.style.display = 'none';
+        studentView.classList.remove('hidden');
+        showStudentPage('dashboard');
+    });
+    document.getElementById('logout-btn-instructor').addEventListener('click', logout);
+    document.getElementById('logout-btn-student').addEventListener('click', logout);
+
+    // Sidebar Toggle
+    document.getElementById('sidebar-toggle').addEventListener('click', () => {
+        document.getElementById('instructor-view').classList.toggle('sidebar-collapsed');
+    });
+
+    // Student Nav Listeners
+    document.getElementById('student-nav-links').addEventListener('click', e => {
+        e.preventDefault();
+        const link = e.target.closest('a');
+        if (link) {
+            const pageId = link.getAttribute('href').substring(1);
+            showStudentPage(pageId);
+        }
+    });
+
+    // Dashboard-specific Listeners
+    document.getElementById('dashboard-search').addEventListener('input', (e) => {
+        const searchTerm = e.target.value.toLowerCase();
+        const filteredLearners = processedLearners.filter(l => l.name.toLowerCase().includes(searchTerm) || l.email.toLowerCase().includes(searchTerm));
+        populateDashboardTable(filteredLearners);
+        updateBulkActionBar();
+    });
+    document.querySelector('#page-dashboard thead').addEventListener('click', (e) => { if (e.target.closest('th[data-sort-key]')) { sortLearners(e.target.closest('th[data-sort-key]').dataset.sortKey); } });
+    document.getElementById('select-all-learners').addEventListener('change', (e) => {
+        document.querySelectorAll('#dashboard-body .learner-checkbox').forEach(cb => { cb.checked = e.target.checked; });
+        updateBulkActionBar();
+    });
+    document.getElementById('dashboard-body').addEventListener('change', (e) => { if (e.target.classList.contains('learner-checkbox')) { updateBulkActionBar(); } });
+    document.getElementById('apply-bulk-action').addEventListener('click', () => {
+        const selectedLearners = [...document.querySelectorAll('.learner-checkbox:checked')].map(cb => learnersData.find(l => l.id == cb.dataset.learnerId));
+        if (selectedLearners.length > 0) openModal(selectedLearners);
+    });
+    document.getElementById('auto-nudge-btn').addEventListener('click', runAutomaticNudging);
+
+    window.addEventListener('hashchange', router);
+});
+</script>
+</body>
+</html>
+
